@@ -532,3 +532,18 @@ def test_bc03_free_family_grows_to_three_people_and_three_cabinets(client, sessi
     })
     assert r.status_code == 402
     check_household_invariants(session_factory)
+
+
+def test_personal_note_is_private(client):
+    owner, _, cabinet = family(client)
+    member, _ = join_family(client, owner, cabinet)
+    med = add_med(client, owner, cabinet, "Общее")
+    base = f"/api/families/{cabinet}"
+    url = f"{base}/medicines/{med}"
+    for headers, note in [(owner, "private-owner"), (member, "private-member")]:
+        assert client.put(url + "/mark", headers=headers, json={"personal_note": note}).status_code == 200
+    for headers, note in [(owner, "private-owner"), (member, "private-member")]:
+        assert client.get(url, headers=headers).json()["personal_note"] == note
+        for fmt in ("json", "csv"):
+            export = client.get(f"{base}/export.{fmt}", headers=headers)
+            assert export.status_code == 200 and "private-" not in export.text

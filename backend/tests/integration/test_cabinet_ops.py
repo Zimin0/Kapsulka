@@ -101,12 +101,13 @@ def test_r17_marks_of_both_cards_are_merged(client, plus_house, session_factory)
     h, u, a, b = plus_house
     gtin = "4601669002013"
     src, dst = add_med(client, h, a, "Н", gtin=gtin), add_med(client, h, b, "Н2", gtin=gtin)
-    client.put(f"/api/families/{a}/medicines/{src['id']}/mark", headers=h, json={"helps_me": True})
-    client.put(f"/api/families/{b}/medicines/{dst['id']}/mark", headers=h, json={"is_favorite": True})
+    client.put(f"/api/families/{a}/medicines/{src['id']}/mark", headers=h, json={"helps_me": True, "personal_note": "из первой"})
+    client.put(f"/api/families/{b}/medicines/{dst['id']}/mark", headers=h, json={"is_favorite": True, "personal_note": "из второй"})
     client.post(f"/api/families/{a}/medicines/move", headers=h, json={"to_family_id": b, "medicine_ids": [src["id"]]})
     with session_factory() as db:
         marks = db.scalars(select(UserMark)).all()
         assert len(marks) == 1 and marks[0].medicine_id == dst["id"] and marks[0].is_favorite and marks[0].helps_me
+        assert marks[0].personal_note == "из второй"
 
 
 def test_r17_history_and_schedule_follow_a_moved_card(client, plus_house, session_factory):
