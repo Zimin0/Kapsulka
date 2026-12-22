@@ -24,3 +24,31 @@ it('плитки на главной ведут в аптечку с нужны�
   expect(await screen.findByRole('heading', { name: 'Аптечка' })).toBeInTheDocument()
   expect(screen.getByTestId('location').textContent).toBe('/medicines')
 })
+
+it('правка остатка не отмечает приём', async () => {
+  const m = medicine()
+  const path = '/api/families/7/medicines/1'
+  const patches: unknown[] = []
+  let consumed = 0
+  server.use(
+    http.get('/api/families/7/overview', () => HttpResponse.json({
+      total_medicines: 1, total_packages: 1, expired: [], expiring: [], low: [], favorites: [m], helps_me: [],
+    })),
+    http.get(path, () => HttpResponse.json({ ...m, packages: [{ id: 42, quantity: 12, expired: false }] })),
+    http.post(path + '/consume', () => { consumed++; return HttpResponse.json(m) }),
+    http.patch(path + '/packages/42', async ({ request }) => {
+      patches.push(await request.json())
+      return HttpResponse.json(m)
+    }),
+  )
+  const { user } = renderApp('/')
+  await user.click(await screen.findByRole('button', { name: /Исправить остаток/ }))
+  const field = await screen.findByRole('spinbutton')
+  await user.clear(field)
+  await user.type(field, '7')
+  await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+  expect(await screen.findByText('Остаток обновлён')).toBeVisible()
+  expect(patches).toEqual([{ quantity: 7 }])
+  expect(consumed).toBe(0)
+  expect(screen.getByTestId('location')).toHaveTextContent('/')
+})
