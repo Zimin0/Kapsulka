@@ -187,3 +187,24 @@ def test_mark_is_merged_not_replaced(client, cabinet):
     assert (m["is_favorite"], m["helps_me"], m["personal_note"]) == (True, True, "мне 1 таблетку")
     m = client.put(url, headers=h, json={"is_favorite": False}).json()
     assert (m["is_favorite"], m["helps_me"]) == (False, True)
+
+
+def test_personal_note_plus(client, owner):
+    from tests.integration.test_cabinet_ops import enable_billing
+
+    h, _, f = owner
+    root = f"/api/families/{f}/medicines"
+    mid = client.post(root, headers=h, json={"name": "Тест"}).json()["id"]
+    url = f"{root}/{mid}/mark"
+
+    def note(text):
+        return client.put(url, headers=h, json={"personal_note": text})
+
+    assert note("Первая").status_code == 200
+    enable_billing(client, h)
+    denied = note("Замена")
+    assert denied.status_code == 402 and denied.headers["X-Plus-Feature"] == "personal_note"
+    assert client.get(f"{root}/{mid}", headers=h).json()["personal_note"] == "Первая"
+    assert client.put(url, headers=h, json={"is_favorite": True}).status_code == 200
+    assert note("").json()["personal_note"] == ""
+    assert note("Новая").status_code == 402

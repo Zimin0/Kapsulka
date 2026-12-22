@@ -115,9 +115,8 @@ it('на странице лекарства «Принял» — одно на�
     }),
   )
   const { user } = renderApp('/medicines/1')
-  const toggle = await screen.findByRole('button', { name: 'История приёма' })
-  expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await user.click(toggle)
+  expect(await screen.findByRole('heading', { name: 'История приёма' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'История приёма' })).toBeNull()
   expect(await screen.findByText('Здесь появится, кто и когда принимал это лекарство.')).toBeInTheDocument()
   expect(screen.queryByText('Напомнить при')).toBeNull()
 
