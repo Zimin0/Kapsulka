@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Heart, MapPin, MessageSquarePlus, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Heart, MapPin, MessageSquarePlus, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { CSSProperties, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, Intake, MedicineDetail as Detail, Package, PackageInput, uploadFile } from '../api'
 import { ExpiryInput } from '../components/ExpiryInput'
 import { CommentSheet, IntakeList } from '../components/IntakeList'
-import { useFamilyPath } from '../auth'
+import { useAuth, useFamilyPath } from '../auth'
 import { useRequirePlus } from '../plan'
-import { PlaceSheet, PlanEditor, ShelfMap, shelfAt, usePlan } from '../components/ShelfMap'
+import { PlaceSheet, PlanEditor, ShelfMap, usePlan } from '../components/ShelfMap'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { QuantityInput } from '../components/QuantityInput'
 import { Empty, MedIcon, PageLoader, Sheet, StatusBadge, useToast } from '../components/ui'
@@ -16,6 +16,12 @@ import { daysText, fmtDate, fmtQty, splitTags, subtitle } from '../format'
 export interface DetailState { addPackage?: PackageInput }
 
 export function MedicineDetail() {
+  const { id } = useParams()
+  const { familyId } = useAuth()
+  return <MedicinePage key={`${familyId}-${id}`} />
+}
+
+function MedicinePage() {
   const { id } = useParams()
   const fam = useFamilyPath()
   const nav = useNavigate()
@@ -32,6 +38,10 @@ export function MedicineDetail() {
   const [pkgSheet, setPkgSheet] = useState<{ edit?: Package; init?: PackageInput } | null>(
     initial.addPackage ? { init: initial.addPackage } : null,
   )
+  const { me, familyId } = useAuth()
+  const frozen = me?.families.find(f => f.id === familyId)?.status === 'frozen'
+  const [note, setNote] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [dose, setDose] = useState(1)
   const [photoOpen, setPhotoOpen] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
@@ -50,8 +60,11 @@ export function MedicineDetail() {
   const onError = (e: Error) => toast(e.message, 'error')
 
   const mark = useMutation({
-    mutationFn: (body: { is_favorite?: boolean; helps_me?: boolean }) => api<Detail>(fam(`/medicines/${id}/mark`), { method: 'PUT', body }),
-    onSuccess: d => onSaved(d), onError,
+    mutationFn: (body: { is_favorite?: boolean; helps_me?: boolean; personal_note?: string }) => api<Detail>(fam(`/medicines/${id}/mark`), { method: 'PUT', body }),
+    onSuccess: (d, body) => {
+      onSaved(d)
+      if (body.personal_note !== undefined) setNote(null)
+    }, onError,
   })
   // Обычно «Принял» — одно нажатие; комментарий пишут только когда хотят (отдельная кнопка рядом).
   const consume = useMutation({
@@ -134,15 +147,33 @@ export function MedicineDetail() {
       </button>
       {m.helps_members.length > 0 && <p className="small muted" style={{ marginTop: -10 }}>Также помогает: {m.helps_members.join(', ')}</p>}
 
+      <div>
+        <button className="btn sm ghost" disabled={frozen || mark.isPending} onClick={() => setNote(m.personal_note)}>Моя заметка</button>
+        {m.personal_note && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.personal_note}</p>}
+      </div>
+      {note !== null && !frozen && (
+        <Sheet title="Моя заметка" onClose={() => { if (!mark.isPending) setNote(null) }}>
+          <div className="stack">
+            <textarea disabled={mark.isPending} autoFocus aria-label="Моя заметка" maxLength={5000} rows={4} value={note}
+              onChange={e => setNote(e.target.value)} />
+            <span className="hint">Видна только вам</span>
+            <button className="btn primary" disabled={mark.isPending}
+              onClick={() => mark.mutate({ personal_note: note.trim() })}>Сохранить</button>
+            <button className="btn ghost" disabled={mark.isPending} onClick={() => setNote(null)}>Отмена</button>
+          </div>
+        </Sheet>
+      )}
+
       <div className="two-col">
         <div className="stack lg">
           <section className="card">
             <div className="card-head">
               <div>
-                <p className="muted small">Всего годного</p>
+                <p className="muted small">Осталось</p>
                 <div className="qty" style={{ fontSize: 32 }}>{fmtQty(s.total)}<small>{m.unit}</small></div>
                 {m.blister_size && s.total > 0 && <p className="small muted">≈ {fmtQty(Math.round((s.total / m.blister_size) * 10) / 10)} бл. по {m.blister_size}</p>}
-                {s.nearest_expiry && <p className="small muted">Ближайший срок: {fmtDate(s.nearest_expiry)} ({daysText(s.days_left!)})</p>}
+                {s.nearest_expiry && <p className="small muted">{good.some(p => p.expiry_date !== s.nearest_expiry) ? 'Ближайший срок годности — ' : 'Годен до '}
+                  {new Date(s.nearest_expiry + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })} ({daysText(s.days_left!)})</p>}
               </div>
             </div>
             {/* Сверху «сколько» и комментарий, снизу широкая кнопка приёма: надпись помещается на любом телефоне. */}
@@ -160,7 +191,6 @@ export function MedicineDetail() {
                 Принял(а) {fmtQty(dose)} {m.unit}
               </button>
             </div>
-            <p className="faint small" style={{ marginTop: 8 }}>Списываем из упаковки, у которой срок кончается раньше</p>
           </section>
 
           <section className="card">
@@ -169,21 +199,25 @@ export function MedicineDetail() {
               <button className="btn sm ghost" onClick={() => hasPlace ? setPlaceOpen(true) : requirePlus('shelf_plan', () => setPlaceOpen(true))}><MapPin size={16} />{hasPlace ? 'Изменить' : 'Отметить'}</button>
             </div>
             {hasPlace && plan.data ? (
-              <>
-                <ShelfMap plan={plan.data} place={{ x: m.place_x!, y: m.place_y!, r: m.place_r! }} />
-                {shelfAt(plan.data, m.place_x!, m.place_y!)?.name && <p className="small muted" style={{ marginTop: 6 }}>{shelfAt(plan.data, m.place_x!, m.place_y!)!.name}</p>}
-              </>
+              <ShelfMap plan={plan.data} place={{ x: m.place_x!, y: m.place_y!, r: m.place_r! }} />
             ) : <p className="muted small">Отметьте на схеме аптечки, где лежит это лекарство.</p>}
           </section>
 
           <section className="card">
             <div className="card-head">
-              <h2>История приёма</h2>
+              <h2>
+                <button className="history-toggle" aria-expanded={historyOpen} aria-controls="recent-intakes"
+                  onClick={() => setHistoryOpen(open => !open)}>
+                  История приёма {historyOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                </button>
+              </h2>
               {!!intakes.data?.length && <Link to={`/history?medicine=${m.id}`} className="btn ghost sm">Вся история</Link>}
             </div>
-            {intakes.data?.length
-              ? <IntakeList items={intakes.data} />
-              : <p className="muted small">Здесь появится, кто и когда принимал это лекарство.</p>}
+            <div id="recent-intakes" hidden={!historyOpen}>
+              {intakes.data?.length
+                ? <IntakeList items={intakes.data} />
+                : <p className="muted small">Здесь появится, кто и когда принимал это лекарство.</p>}
+            </div>
           </section>
 
           <section className="card">
