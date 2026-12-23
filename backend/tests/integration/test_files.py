@@ -7,16 +7,19 @@ from tests.conftest import register
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 100
 
 
-def test_export_txt_only_name_and_dosage(client):
+def test_export_txt_marks_unavailable_medicines_in_full_list(client):
     h, u = register(client)
     f = u["families"][0]["id"]
     client.post(f"/api/families/{f}/medicines", headers=h, json={
-        "name": "Ларингобакт", "dosage": "20 мг + 10 мг", "indications": "горло", "packages": [{"quantity": 30}]})
+        "name": "Ларингобакт", "dosage": "20 мг + 10 мг", "indications": "горло",
+        "packages": [{"quantity": 30}, {"quantity": 2, "expiry_date": "2020-01-01"}]})
+    client.post(f"/api/families/{f}/medicines", headers=h, json={
+        "name": "Цетиризин", "dosage": "10 мг", "packages": [{"quantity": 1, "expiry_date": "2020-01-01"}]})
     client.post(f"/api/families/{f}/medicines", headers=h, json={"name": "Бинт", "packages": []})
     r = client.get(f"/api/families/{f}/export.txt", headers=h)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
     assert "Лекарства" in unquote(r.headers["content-disposition"])
-    assert r.text == "Бинт\nЛарингобакт — 20 мг + 10 мг\n"
+    assert r.text == "Бинт (закончился)\nЛарингобакт — 20 мг + 10 мг\nЦетиризин — 10 мг (просрочен)\n"
     assert client.get(f"/api/families/{f}/export.txt?in_stock=true", headers=h).text == "Ларингобакт — 20 мг + 10 мг\n"
 
 

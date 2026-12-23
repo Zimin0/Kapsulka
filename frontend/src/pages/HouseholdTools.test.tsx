@@ -131,6 +131,21 @@ it('поиск по всем аптечкам с Плюсом: запрос scop
   await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/medicines/5'))
 })
 
+it('Для AI добавляет запрос перед выбранным списком, обычная копия остаётся без запроса', async () => {
+  const list = 'Бинт (закончился)\nНурофен — 200 мг\n'
+  server.use(http.get('/api/families/7/export.txt', ({ request }) =>
+    HttpResponse.text(new URL(request.url).searchParams.has('in_stock') ? 'Нурофен — 200 мг\n' : list)))
+  const { user } = renderApp('/export')
+  await user.click(await screen.findByRole('tab', { name: 'Вся аптечка' }))
+  await screen.findByText(/Бинт \(закончился\)/)
+  await user.click(screen.getByRole('button', { name: 'Для AI' }))
+  const prompt = await navigator.clipboard.readText()
+  expect(prompt).toContain('не заменяет визит к врачу')
+  expect(prompt.endsWith('\n' + list)).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Копировать' }))
+  expect(await navigator.clipboard.readText()).toBe(list)
+})
+
 it('выгрузка: .csv и .json скачиваются файлом с сервера (R25)', async () => {
   const urls: string[] = []
   server.use(
