@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, MessageCircle, Heart, MapPin, MessageSquarePlus, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, Clock, MessageCircle, Heart, MapPin, MessageSquarePlus, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { CSSProperties, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, Intake, MedicineDetail as Detail, Package, PackageInput, uploadFile } from '../api'
@@ -107,6 +107,9 @@ function MedicinePage() {
   const s = m.stock
   const good = m.packages.filter(p => !p.expired && p.quantity > 0)
   const tags = splitTags(m.indications)
+  const description = subtitle(m) || (m.personal_note?.trim()
+    ? `Ваш комментарий: ${m.personal_note.trim()}`
+    : !frozen && 'Добавьте комментарий через значок чата в правом верхнем углу.')
 
   return (
     <div className="page">
@@ -136,7 +139,7 @@ function MedicinePage() {
         </button>
         <div className="grow stack" style={{ gap: 6 }}>
           <h1>{m.name}</h1>
-          <p className="muted">{subtitle(m) || 'Добавьте форму и дозировку в редактировании'}</p>
+          {description && <p className="muted" style={{ overflowWrap: 'anywhere' }}>{description}</p>}
           <div className="row wrap" style={{ gap: 6 }}>
             {m.categories.map(c => (
               <Link key={c.id} to={`/medicines?category=${c.id}`} className="badge cat-badge" style={{ '--cat': c.color } as CSSProperties}>
@@ -177,29 +180,28 @@ function MedicinePage() {
 
       <div className="two-col">
         <div className="stack lg">
-          <section className="card">
-            <div className="card-head">
+          <section className="card take">
+            <div className="take-row">
               <div>
                 <p className="muted small">Осталось</p>
                 <div className="qty" style={{ fontSize: 32 }}>{fmtQty(s.total)}<small>{m.unit}</small></div>
-                {m.blister_size && s.total > 0 && <p className="small muted">≈ {fmtQty(Math.round((s.total / m.blister_size) * 10) / 10)} бл. по {m.blister_size}</p>}
-                {s.nearest_expiry && <p className="small muted">{good.some(p => p.expiry_date !== s.nearest_expiry) ? 'Ближайший срок годности — ' : 'Годен до '}
-                  {new Date(s.nearest_expiry + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })} ({daysText(s.days_left!)})</p>}
               </div>
-            </div>
-            {/* Сверху «сколько» и комментарий, снизу широкая кнопка приёма: надпись помещается на любом телефоне. */}
-            <div className="take">
               <div className="stepper" aria-label="Сколько списать">
                 <button type="button" onClick={() => setDose(d => Math.max(0.5, d - (d > 1 ? 1 : 0.5)))}><Minus size={16} /></button>
                 <input type="number" min={0.5} step="any" value={dose} onChange={e => setDose(Math.max(0, Number(e.target.value)))} />
                 <button type="button" onClick={() => setDose(d => d + 1)}><Plus size={16} /></button>
               </div>
-              <button className="btn ghost sm" aria-label="Принять с комментарием"
-                disabled={s.total <= 0 || consume.isPending || dose <= 0} onClick={() => setCommentOpen(true)}>
-                <MessageSquarePlus size={17} /><span className="take-label">С комментарием</span>
-              </button>
-              <button className="btn primary take-main" disabled={s.total <= 0 || consume.isPending || dose <= 0} onClick={() => consume.mutate('')}>
+            </div>
+            {m.blister_size && s.total > 0 && <p className="small muted">≈ {fmtQty(Math.round((s.total / m.blister_size) * 10) / 10)} бл. по {m.blister_size}</p>}
+            {s.nearest_expiry && <p className="small muted">{good.some(p => p.expiry_date !== s.nearest_expiry) ? 'Ближайший срок годности — ' : 'Годен до '}
+              {new Date(s.nearest_expiry + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })} ({daysText(s.days_left!)})</p>}
+            <div className="take-row take-actions">
+              <button className="btn primary" disabled={s.total <= 0 || consume.isPending || dose <= 0} onClick={() => consume.mutate('')}>
                 Принял(а) {fmtQty(dose)} {m.unit}
+              </button>
+              <button className="btn take-comment" aria-label="Принять с комментарием" title="Принять с комментарием"
+                disabled={s.total <= 0 || consume.isPending || dose <= 0} onClick={() => setCommentOpen(true)}>
+                <MessageSquarePlus size={20} /><span>С комментарием</span>
               </button>
             </div>
           </section>
@@ -217,7 +219,7 @@ function MedicinePage() {
           <section className="card recent-intakes">
             <div className="card-head">
               <h2>История приёма</h2>
-              {!!intakes.data?.length && <Link to={`/history?medicine=${m.id}`} className="btn ghost sm">Вся история</Link>}
+              {!!intakes.data?.length && <Link to={`/history?medicine=${m.id}`} className="btn ghost sm"><Clock size={16} aria-hidden="true" />Вся история</Link>}
             </div>
             {intakes.data?.length
               ? <IntakeList items={intakes.data} />
