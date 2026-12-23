@@ -14,7 +14,6 @@ import { Empty, PageLoader } from '../components/ui'
 const FILTERS = [
   { id: '', label: 'Все' },
   { id: 'helps_me', label: '♥ Помогают мне' },
-  { id: 'attention', label: 'Требуют внимания' },
   { id: 'low', label: 'Заканчиваются' },
   { id: 'expired', label: 'Просроченные' },
 ]
@@ -85,7 +84,7 @@ export function Medicines() {
 
       {picking && (
         <div className="card row wrap" role="toolbar" aria-label="Действия с выбранным" style={{ gap: 8 }}>
-          <b className="grow">Выбрано: {picked.length}</b>
+          <b style={{ flex: '1 0 auto', whiteSpace: 'nowrap' }}>Выбрано: {picked.length}</b>
           {several && <button type="button" className="btn sm" disabled={picked.length === 0} onClick={() => setSheet('move')}><FolderInput size={16} />Перенести</button>}
           <button type="button" className="btn sm" disabled={picked.length === 0} onClick={() => setSheet('split')}><FolderPlus size={16} />В новую аптечку</button>
           <button type="button" className="btn sm ghost" onClick={() => setPicked(meds.data?.map(m => m.id) ?? [])}>Выбрать все</button>

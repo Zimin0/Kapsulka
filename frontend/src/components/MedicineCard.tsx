@@ -6,8 +6,8 @@ import { daysText, fmtQty, subtitle } from '../format'
 import { MedIcon, StatusBadge } from './ui'
 
 /** showCabinet — в поиске по всем аптечкам: подписываем, из какой аптечка карточка, и по клику открываем её. */
-export function MedicineCard({ m, showCabinet = false }: { m: Medicine; showCabinet?: boolean }) {
-  return showCabinet ? <CabinetCard m={m} /> : <Card m={m} />
+export function MedicineCard({ m, showCabinet = false, onEditStock }: { m: Medicine; showCabinet?: boolean; onEditStock?: () => void }) {
+  return showCabinet ? <CabinetCard m={m} /> : <Card m={m} onEditStock={onEditStock} />
 }
 
 function CabinetCard({ m }: { m: Medicine }) {
@@ -25,14 +25,14 @@ function CardTag({ m }: { m: Medicine }) {
   return null
 }
 
-function Card({ m, cabinet = false, onOpen }: { m: Medicine; cabinet?: boolean; onOpen?: () => void }) {
+function Card({ m, cabinet = false, onOpen, onEditStock }: { m: Medicine; onEditStock?: () => void; cabinet?: boolean; onOpen?: () => void }) {
   const s = m.stock
   return (
-    <Link to={`/medicines/${m.id}`} className="med-card" onClick={onOpen}>
+    <div className="med-card">
       <MedIcon category={m.category} photo={m.photo_url} />
       <div className="grow">
         <div className="row" style={{ gap: 6 }}>
-          <span className="name ellipsis">{m.name}</span>
+          <Link className="name ellipsis med-link" to={`/medicines/${m.id}`} onClick={onOpen}>{m.name}</Link>
           {m.helps_me && <Heart size={15} fill="var(--danger)" color="var(--danger)" aria-label="Помогает мне" />}
           {m.is_favorite && <Star size={15} fill="#f5a623" color="#f5a623" aria-label="В избранном" />}
         </div>
@@ -43,9 +43,13 @@ function Card({ m, cabinet = false, onOpen }: { m: Medicine; cabinet?: boolean; 
         </div>
       </div>
       <div className="side">
-        <div className="qty">{fmtQty(s.total)}<small>{m.unit}</small></div>
+        {onEditStock ? (
+          <button type="button" className="btn sm qty" aria-label={`Исправить остаток: ${m.name}, ${fmtQty(s.total)} ${m.unit}`} onClick={onEditStock}>
+            {fmtQty(s.total)}<small>{m.unit}</small>
+          </button>
+        ) : <div className="qty">{fmtQty(s.total)}<small>{m.unit}</small></div>}
         {s.package_count > 1 && <span className="faint small">{s.package_count} уп.</span>}
       </div>
-    </Link>
+    </div>
   )
 }

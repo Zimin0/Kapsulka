@@ -239,7 +239,10 @@ textarea { resize: vertical; min-height: 84px; }
 .med-list { display: grid; gap: 10px; grid-template-columns: 1fr; }
 @media (min-width: 760px) { .med-list { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 1200px) { .med-list.wide { grid-template-columns: 1fr 1fr 1fr; } }
+.med-link::after { content: ""; position: absolute; inset: 0; }
+.med-card button.qty { position: relative; }
 .med-card {
+  position: relative;
   display: flex; gap: 14px; align-items: center; padding: 14px;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: var(--shadow-sm); transition: box-shadow .15s, transform .15s;
@@ -323,10 +326,27 @@ a.list-row:hover { background: var(--surface-2); }
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .stepper button { width: 40px; height: 40px; border: none; background: var(--surface-2); cursor: pointer; font-size: 18px; font-weight: 700; }
 .stepper input { width: 56px; height: 40px; border: none; text-align: center; font: inherit; font-weight: 700; background: var(--surface); color: var(--text); }
-/* Блок «Принял(а)»: счётчик и «С комментарием» в первой строке, кнопка приёма на всю ширину под ними. */
-.take { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.take-main { flex: 1 0 100%; }
-@media (max-width: 379px) { .take-label { display: none; } }  /* совсем узкий телефон: только значок, чтобы всё было в одной строке */
+.take-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.take .stepper { flex: none; }
+.take .qty { overflow-wrap: anywhere; }
+.take-actions { margin-top: 14px; container-type: inline-size; }
+.take-actions .btn { height: 46px; }
+.take-actions .primary { flex: 1; padding-inline: 6px; white-space: normal; }
+.take-actions .take-comment { flex: 0 0 48px; padding: 0; background: var(--primary-soft); color: var(--primary-strong); }
+.take-comment span { display: none; }
+@media (min-width: 900px) {
+  .take-actions .take-comment { flex-basis: calc(35% + 16px); font-size: 14px; }
+  .take-comment span { display: inline; }
+  @container (max-width: 440px) {
+    .take-actions .take-comment { font-size: clamp(12px, 3.6cqi, 14px); gap: 4px; }
+    .take-comment svg { width: 16px; }
+  }
+}
+.take input[type="number"] { appearance: textfield; padding: 0; }
+.take input::-webkit-inner-spin-button, .take input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.recent-intakes .intake { align-items: center; }
+.recent-intakes .intake-time { padding-top: 0; }
+.recent-intakes .card-head .btn { flex-shrink: 0; }
 .two-col { display: grid; gap: 20px; grid-template-columns: 1fr; }
 @media (min-width: 980px) { .two-col { grid-template-columns: 1.3fr 1fr; align-items: start; } }
 
@@ -440,6 +460,7 @@ a.list-row:hover { background: var(--surface-2); }
 .photo-slot img, .med-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .med-photo { border-radius: 14px; overflow: hidden; flex-shrink: 0; background: var(--surface-2); }
 .photo-full { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 16px; background: #000; }
+.export-actions .btn { flex: 1 0 auto; }
 .export-preview {
   margin: 0; padding: 16px; border-radius: 14px; background: var(--surface-2); max-height: 50vh; overflow: auto;
   font: 500 14px/1.7 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre-wrap; color: var(--text);
@@ -524,8 +545,9 @@ a.intake-med { color: var(--primary); }
 .plus-banner strong { font-size: 18px; }
 .plus-banner p { margin: 6px 0 0; font-size: 14px; opacity: .92; }
 .plus-banner .plus-btn { background: #fff; color: #7048e8; font-weight: 700; flex: none; }
+.icon-btn.plus-cta { background: transparent; color: var(--plus); border: 1px solid currentColor; }
 .btn.plus-cta { background: linear-gradient(135deg, #7048e8, #9b6dff); color: #fff; border-color: transparent; font-weight: 700; }
-.btn.plus-cta:hover { filter: brightness(.95); }
+.icon-btn.plus-cta:hover, .btn.plus-cta:hover { filter: brightness(.95); }
 .plus-hero {
   background: linear-gradient(135deg, var(--plus-soft), var(--primary-soft));
   border-radius: var(--radius); padding: 22px; display: flex; gap: 14px; align-items: center;

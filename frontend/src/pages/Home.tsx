@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CalendarClock, Heart, History, PackageOpen, Pill, Plus, ScanLine, Stethoscope } from 'lucide-react'
+import { useState } from 'react'
+import { QuickStockSheet } from '../components/QuickStockSheet'
 import { Link } from 'react-router-dom'
 import { api, Medicine, Overview } from '../api'
 import { useAuth, useFamilyPath } from '../auth'
@@ -34,7 +36,14 @@ function AttentionRow({ m, kind }: { m: Medicine; kind: 'expired' | 'expiring' |
 }
 
 export function Home() {
-  const { me } = useAuth()
+  const { familyId } = useAuth()
+  return <HomePage key={familyId} />
+}
+
+function HomePage() {
+  const { me, familyId } = useAuth()
+  const [editing, setEditing] = useState<number | null>(null)
+  const frozen = me?.families.find(f => f.id === familyId)?.status === 'frozen'
   const fam = useFamilyPath()
   const guard = useMedicineLimitGuard()
   const { data, isLoading } = useQuery({ queryKey: ['overview', fam('')], queryFn: () => api<Overview>(fam('/overview')) })
@@ -45,6 +54,7 @@ export function Home() {
 
   return (
     <div className="page">
+      {editing !== null && !frozen && <QuickStockSheet medicineId={editing} onClose={() => setEditing(null)} />}
       <section className="hero">
         <img className="hero-logo" src="/icon.svg" alt="Капсулка" />
         <h1>{greeting()}, {me?.name}</h1>
@@ -95,7 +105,7 @@ export function Home() {
             </div>
           ) : (
             <div className="med-list" style={{ gridTemplateColumns: '1fr' }}>
-              {personal.slice(0, 6).map(m => <MedicineCard key={m.id} m={m} />)}
+              {personal.slice(0, 6).map(m => <MedicineCard key={m.id} m={m} onEditStock={frozen ? undefined : () => setEditing(m.id)} />)}
             </div>
           )}
         </section>

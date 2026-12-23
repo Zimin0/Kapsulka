@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Heart, MapPin, MessageSquarePlus, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, Clock, MessageCircle, Heart, MapPin, MessageSquarePlus, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { CSSProperties, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, Intake, MedicineDetail as Detail, Package, PackageInput, uploadFile } from '../api'
 import { ExpiryInput } from '../components/ExpiryInput'
 import { CommentSheet, IntakeList } from '../components/IntakeList'
-import { useFamilyPath } from '../auth'
-import { useRequirePlus } from '../plan'
-import { PlaceSheet, PlanEditor, ShelfMap, shelfAt, usePlan } from '../components/ShelfMap'
+import { useAuth, useFamilyPath } from '../auth'
+import { useRequirePlus, usePlan as useFamilyPlan, usePlusSheet } from '../plan'
+import { PlaceSheet, PlanEditor, ShelfMap, usePlan } from '../components/ShelfMap'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { QuantityInput } from '../components/QuantityInput'
 import { Empty, MedIcon, PageLoader, Sheet, StatusBadge, useToast } from '../components/ui'
@@ -16,6 +16,12 @@ import { daysText, fmtDate, fmtQty, splitTags, subtitle } from '../format'
 export interface DetailState { addPackage?: PackageInput }
 
 export function MedicineDetail() {
+  const { id } = useParams()
+  const { familyId } = useAuth()
+  return <MedicinePage key={`${familyId}-${id}`} />
+}
+
+function MedicinePage() {
   const { id } = useParams()
   const fam = useFamilyPath()
   const nav = useNavigate()
@@ -32,6 +38,12 @@ export function MedicineDetail() {
   const [pkgSheet, setPkgSheet] = useState<{ edit?: Package; init?: PackageInput } | null>(
     initial.addPackage ? { init: initial.addPackage } : null,
   )
+  const { me, familyId } = useAuth()
+  const frozen = me?.families.find(f => f.id === familyId)?.status === 'frozen'
+  const [note, setNote] = useState<string | null>(null)
+  const { available, loading: planLoading } = useFamilyPlan()
+  const openPlus = usePlusSheet()
+  const canWriteNote = !frozen && available('personal_note')
   const [dose, setDose] = useState(1)
   const [photoOpen, setPhotoOpen] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
@@ -50,8 +62,11 @@ export function MedicineDetail() {
   const onError = (e: Error) => toast(e.message, 'error')
 
   const mark = useMutation({
-    mutationFn: (body: { is_favorite?: boolean; helps_me?: boolean }) => api<Detail>(fam(`/medicines/${id}/mark`), { method: 'PUT', body }),
-    onSuccess: d => onSaved(d), onError,
+    mutationFn: (body: { is_favorite?: boolean; helps_me?: boolean; personal_note?: string }) => api<Detail>(fam(`/medicines/${id}/mark`), { method: 'PUT', body }),
+    onSuccess: (d, body) => {
+      onSaved(d)
+      if (body.personal_note !== undefined) setNote(null)
+    }, onError,
   })
   // Обычно «Принял» — одно нажатие; комментарий пишут только когда хотят (отдельная кнопка рядом).
   const consume = useMutation({
@@ -92,6 +107,9 @@ export function MedicineDetail() {
   const s = m.stock
   const good = m.packages.filter(p => !p.expired && p.quantity > 0)
   const tags = splitTags(m.indications)
+  const description = subtitle(m) || (m.personal_note?.trim()
+    ? `Ваш комментарий: ${m.personal_note.trim()}`
+    : !frozen && 'Добавьте комментарий через значок чата в правом верхнем углу.')
 
   return (
     <div className="page">
@@ -100,6 +118,11 @@ export function MedicineDetail() {
       <div className="row between">
         <button className="btn ghost sm" onClick={() => nav(-1)}><ArrowLeft size={16} />Назад</button>
         <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="icon-btn plus-cta" title="Моя заметка" aria-label="Моя заметка"
+            disabled={planLoading || mark.isPending || (frozen && !m.personal_note)}
+            onClick={() => canWriteNote || m.personal_note ? setNote(m.personal_note) : openPlus('personal_note')}>
+            <MessageCircle size={19} />
+          </button>
           <button className={`icon-btn ${m.is_favorite ? 'on-fav' : ''}`} title="Избранное" aria-pressed={m.is_favorite}
             onClick={() => mark.mutate({ is_favorite: !m.is_favorite })}>
             <Star size={19} fill={m.is_favorite ? 'currentColor' : 'none'} />
@@ -116,7 +139,7 @@ export function MedicineDetail() {
         </button>
         <div className="grow stack" style={{ gap: 6 }}>
           <h1>{m.name}</h1>
-          <p className="muted">{subtitle(m) || 'Добавьте форму и дозировку в редактировании'}</p>
+          {description && <p className="muted" style={{ overflowWrap: 'anywhere' }}>{description}</p>}
           <div className="row wrap" style={{ gap: 6 }}>
             {m.categories.map(c => (
               <Link key={c.id} to={`/medicines?category=${c.id}`} className="badge cat-badge" style={{ '--cat': c.color } as CSSProperties}>
@@ -134,33 +157,53 @@ export function MedicineDetail() {
       </button>
       {m.helps_members.length > 0 && <p className="small muted" style={{ marginTop: -10 }}>Также помогает: {m.helps_members.join(', ')}</p>}
 
+      {note !== null && (
+        <Sheet title="Моя заметка" onClose={() => { if (!mark.isPending) setNote(null) }}>
+          <div className="stack">
+            <textarea readOnly={!canWriteNote} disabled={mark.isPending} autoFocus={canWriteNote} aria-label="Моя заметка" maxLength={5000} rows={4} value={note}
+              onChange={e => setNote(e.target.value)} />
+            <span className="hint">Видна только вам</span>
+            {canWriteNote ? (
+              <button className="btn primary" disabled={mark.isPending}
+                onClick={() => mark.mutate({ personal_note: note.trim() })}>Сохранить</button>
+            ) : !frozen && (
+              <>
+                <button className="btn plus-cta" onClick={() => { setNote(null); openPlus('personal_note') }}>Изменить с Плюсом</button>
+                <button className="btn danger" disabled={mark.isPending}
+                  onClick={() => confirm('Удалить личную заметку?') && mark.mutate({ personal_note: '' })}>Удалить заметку</button>
+              </>
+            )}
+            <button className="btn ghost" disabled={mark.isPending} onClick={() => setNote(null)}>{canWriteNote ? 'Отмена' : 'Закрыть'}</button>
+          </div>
+        </Sheet>
+      )}
+
       <div className="two-col">
         <div className="stack lg">
-          <section className="card">
-            <div className="card-head">
+          <section className="card take">
+            <div className="take-row">
               <div>
-                <p className="muted small">Всего годного</p>
+                <p className="muted small">Осталось</p>
                 <div className="qty" style={{ fontSize: 32 }}>{fmtQty(s.total)}<small>{m.unit}</small></div>
-                {m.blister_size && s.total > 0 && <p className="small muted">≈ {fmtQty(Math.round((s.total / m.blister_size) * 10) / 10)} бл. по {m.blister_size}</p>}
-                {s.nearest_expiry && <p className="small muted">Ближайший срок: {fmtDate(s.nearest_expiry)} ({daysText(s.days_left!)})</p>}
               </div>
-            </div>
-            {/* Сверху «сколько» и комментарий, снизу широкая кнопка приёма: надпись помещается на любом телефоне. */}
-            <div className="take">
               <div className="stepper" aria-label="Сколько списать">
                 <button type="button" onClick={() => setDose(d => Math.max(0.5, d - (d > 1 ? 1 : 0.5)))}><Minus size={16} /></button>
                 <input type="number" min={0.5} step="any" value={dose} onChange={e => setDose(Math.max(0, Number(e.target.value)))} />
                 <button type="button" onClick={() => setDose(d => d + 1)}><Plus size={16} /></button>
               </div>
-              <button className="btn ghost sm" aria-label="Принять с комментарием"
-                disabled={s.total <= 0 || consume.isPending || dose <= 0} onClick={() => setCommentOpen(true)}>
-                <MessageSquarePlus size={17} /><span className="take-label">С комментарием</span>
-              </button>
-              <button className="btn primary take-main" disabled={s.total <= 0 || consume.isPending || dose <= 0} onClick={() => consume.mutate('')}>
+            </div>
+            {m.blister_size && s.total > 0 && <p className="small muted">≈ {fmtQty(Math.round((s.total / m.blister_size) * 10) / 10)} бл. по {m.blister_size}</p>}
+            {s.nearest_expiry && <p className="small muted">{good.some(p => p.expiry_date !== s.nearest_expiry) ? 'Ближайший срок годности — ' : 'Годен до '}
+              {new Date(s.nearest_expiry + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })} ({daysText(s.days_left!)})</p>}
+            <div className="take-row take-actions">
+              <button className="btn primary" disabled={s.total <= 0 || consume.isPending || dose <= 0} onClick={() => consume.mutate('')}>
                 Принял(а) {fmtQty(dose)} {m.unit}
               </button>
+              <button className="btn take-comment" aria-label="Принять с комментарием" title="Принять с комментарием"
+                disabled={s.total <= 0 || consume.isPending || dose <= 0} onClick={() => setCommentOpen(true)}>
+                <MessageSquarePlus size={20} /><span>С комментарием</span>
+              </button>
             </div>
-            <p className="faint small" style={{ marginTop: 8 }}>Списываем из упаковки, у которой срок кончается раньше</p>
           </section>
 
           <section className="card">
@@ -169,17 +212,14 @@ export function MedicineDetail() {
               <button className="btn sm ghost" onClick={() => hasPlace ? setPlaceOpen(true) : requirePlus('shelf_plan', () => setPlaceOpen(true))}><MapPin size={16} />{hasPlace ? 'Изменить' : 'Отметить'}</button>
             </div>
             {hasPlace && plan.data ? (
-              <>
-                <ShelfMap plan={plan.data} place={{ x: m.place_x!, y: m.place_y!, r: m.place_r! }} />
-                {shelfAt(plan.data, m.place_x!, m.place_y!)?.name && <p className="small muted" style={{ marginTop: 6 }}>{shelfAt(plan.data, m.place_x!, m.place_y!)!.name}</p>}
-              </>
+              <ShelfMap plan={plan.data} place={{ x: m.place_x!, y: m.place_y!, r: m.place_r! }} />
             ) : <p className="muted small">Отметьте на схеме аптечки, где лежит это лекарство.</p>}
           </section>
 
-          <section className="card">
+          <section className="card recent-intakes">
             <div className="card-head">
               <h2>История приёма</h2>
-              {!!intakes.data?.length && <Link to={`/history?medicine=${m.id}`} className="btn ghost sm">Вся история</Link>}
+              {!!intakes.data?.length && <Link to={`/history?medicine=${m.id}`} className="btn ghost sm"><Clock size={16} aria-hidden="true" />Вся история</Link>}
             </div>
             {intakes.data?.length
               ? <IntakeList items={intakes.data} />
