@@ -191,6 +191,8 @@ def mark(
     fam: Family = Depends(get_family), user: User = Depends(current_user), db: Session = Depends(get_db),
 ):
     _load_one(db, fam, medicine_id)
+    if body.personal_note:
+        require_plus(db, fam, "personal_note")
     m = db.get(UserMark, (user.id, medicine_id)) or UserMark(
         user_id=user.id, medicine_id=medicine_id, is_favorite=False, helps_me=False, personal_note=""
     )

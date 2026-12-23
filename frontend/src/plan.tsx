@@ -16,6 +16,7 @@ export const FEATURE_TITLES: Record<PlusFeature, string> = {
   cabinets: 'Несколько своих аптечек',
   schedule: 'Расписание приёма',
   search_all: 'Поиск по всем аптечкам',
+  personal_note: 'Личные заметки к лекарствам',
   shelf_plan: 'Где лежит лекарство',
   illness: 'История болезней',
   no_limits: 'Без лимитов',

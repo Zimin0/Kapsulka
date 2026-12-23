@@ -329,7 +329,11 @@ a.list-row:hover { background: var(--surface-2); }
 /* Блок «Принял(а)»: счётчик и «С комментарием» в первой строке, кнопка приёма на всю ширину под ними. */
 .take { display: grid; grid-template-columns: auto auto; align-items: center; justify-content: space-between; gap: 8px; container-type: inline-size; }
 .take-main { grid-column: 1 / -1; }
-.history-toggle { display: flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.take input[type="number"] { appearance: textfield; padding: 0; }
+.take input::-webkit-inner-spin-button, .take input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.recent-intakes .intake { align-items: center; }
+.recent-intakes .intake-time { padding-top: 0; }
+.recent-intakes .card-head .btn { flex-shrink: 0; }
 @container (max-width: 315px) { .take-label { display: none; } }  /* совсем узкий телефон: только значок, чтобы всё было в одной строке */
 .two-col { display: grid; gap: 20px; grid-template-columns: 1fr; }
 @media (min-width: 980px) { .two-col { grid-template-columns: 1.3fr 1fr; align-items: start; } }
@@ -528,8 +532,9 @@ a.intake-med { color: var(--primary); }
 .plus-banner strong { font-size: 18px; }
 .plus-banner p { margin: 6px 0 0; font-size: 14px; opacity: .92; }
 .plus-banner .plus-btn { background: #fff; color: #7048e8; font-weight: 700; flex: none; }
+.icon-btn.plus-cta { background: transparent; color: var(--plus); border: 1px solid currentColor; }
 .btn.plus-cta { background: linear-gradient(135deg, #7048e8, #9b6dff); color: #fff; border-color: transparent; font-weight: 700; }
-.btn.plus-cta:hover { filter: brightness(.95); }
+.icon-btn.plus-cta:hover, .btn.plus-cta:hover { filter: brightness(.95); }
 .plus-hero {
   background: linear-gradient(135deg, var(--plus-soft), var(--primary-soft));
   border-radius: var(--radius); padding: 22px; display: flex; gap: 14px; align-items: center;

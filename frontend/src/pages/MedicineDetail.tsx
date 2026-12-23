@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, ChevronRight, Heart, MapPin, MessageSquarePlus, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, MessageCircle, Heart, MapPin, MessageSquarePlus, Minus, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { CSSProperties, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, Intake, MedicineDetail as Detail, Package, PackageInput, uploadFile } from '../api'
 import { ExpiryInput } from '../components/ExpiryInput'
 import { CommentSheet, IntakeList } from '../components/IntakeList'
 import { useAuth, useFamilyPath } from '../auth'
-import { useRequirePlus } from '../plan'
+import { useRequirePlus, usePlan as useFamilyPlan, usePlusSheet } from '../plan'
 import { PlaceSheet, PlanEditor, ShelfMap, usePlan } from '../components/ShelfMap'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { QuantityInput } from '../components/QuantityInput'
@@ -41,7 +41,9 @@ function MedicinePage() {
   const { me, familyId } = useAuth()
   const frozen = me?.families.find(f => f.id === familyId)?.status === 'frozen'
   const [note, setNote] = useState<string | null>(null)
-  const [historyOpen, setHistoryOpen] = useState(false)
+  const { available, loading: planLoading } = useFamilyPlan()
+  const openPlus = usePlusSheet()
+  const canWriteNote = !frozen && available('personal_note')
   const [dose, setDose] = useState(1)
   const [photoOpen, setPhotoOpen] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
@@ -113,6 +115,11 @@ function MedicinePage() {
       <div className="row between">
         <button className="btn ghost sm" onClick={() => nav(-1)}><ArrowLeft size={16} />Назад</button>
         <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="icon-btn plus-cta" title="Моя заметка" aria-label="Моя заметка"
+            disabled={planLoading || mark.isPending || (frozen && !m.personal_note)}
+            onClick={() => canWriteNote || m.personal_note ? setNote(m.personal_note) : openPlus('personal_note')}>
+            <MessageCircle size={19} />
+          </button>
           <button className={`icon-btn ${m.is_favorite ? 'on-fav' : ''}`} title="Избранное" aria-pressed={m.is_favorite}
             onClick={() => mark.mutate({ is_favorite: !m.is_favorite })}>
             <Star size={19} fill={m.is_favorite ? 'currentColor' : 'none'} />
@@ -147,19 +154,23 @@ function MedicinePage() {
       </button>
       {m.helps_members.length > 0 && <p className="small muted" style={{ marginTop: -10 }}>Также помогает: {m.helps_members.join(', ')}</p>}
 
-      <div>
-        <button className="btn sm ghost" disabled={frozen || mark.isPending} onClick={() => setNote(m.personal_note)}>Моя заметка</button>
-        {m.personal_note && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.personal_note}</p>}
-      </div>
-      {note !== null && !frozen && (
+      {note !== null && (
         <Sheet title="Моя заметка" onClose={() => { if (!mark.isPending) setNote(null) }}>
           <div className="stack">
-            <textarea disabled={mark.isPending} autoFocus aria-label="Моя заметка" maxLength={5000} rows={4} value={note}
+            <textarea readOnly={!canWriteNote} disabled={mark.isPending} autoFocus={canWriteNote} aria-label="Моя заметка" maxLength={5000} rows={4} value={note}
               onChange={e => setNote(e.target.value)} />
             <span className="hint">Видна только вам</span>
-            <button className="btn primary" disabled={mark.isPending}
-              onClick={() => mark.mutate({ personal_note: note.trim() })}>Сохранить</button>
-            <button className="btn ghost" disabled={mark.isPending} onClick={() => setNote(null)}>Отмена</button>
+            {canWriteNote ? (
+              <button className="btn primary" disabled={mark.isPending}
+                onClick={() => mark.mutate({ personal_note: note.trim() })}>Сохранить</button>
+            ) : !frozen && (
+              <>
+                <button className="btn plus-cta" onClick={() => { setNote(null); openPlus('personal_note') }}>Изменить с Плюсом</button>
+                <button className="btn danger" disabled={mark.isPending}
+                  onClick={() => confirm('Удалить личную заметку?') && mark.mutate({ personal_note: '' })}>Удалить заметку</button>
+              </>
+            )}
+            <button className="btn ghost" disabled={mark.isPending} onClick={() => setNote(null)}>{canWriteNote ? 'Отмена' : 'Закрыть'}</button>
           </div>
         </Sheet>
       )}
@@ -203,21 +214,14 @@ function MedicinePage() {
             ) : <p className="muted small">Отметьте на схеме аптечки, где лежит это лекарство.</p>}
           </section>
 
-          <section className="card">
+          <section className="card recent-intakes">
             <div className="card-head">
-              <h2>
-                <button className="history-toggle" aria-expanded={historyOpen} aria-controls="recent-intakes"
-                  onClick={() => setHistoryOpen(open => !open)}>
-                  История приёма {historyOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                </button>
-              </h2>
+              <h2>История приёма</h2>
               {!!intakes.data?.length && <Link to={`/history?medicine=${m.id}`} className="btn ghost sm">Вся история</Link>}
             </div>
-            <div id="recent-intakes" hidden={!historyOpen}>
-              {intakes.data?.length
-                ? <IntakeList items={intakes.data} />
-                : <p className="muted small">Здесь появится, кто и когда принимал это лекарство.</p>}
-            </div>
+            {intakes.data?.length
+              ? <IntakeList items={intakes.data} />
+              : <p className="muted small">Здесь появится, кто и когда принимал это лекарство.</p>}
           </section>
 
           <section className="card">
