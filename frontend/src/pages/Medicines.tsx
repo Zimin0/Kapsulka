@@ -14,7 +14,6 @@ import { Empty, PageLoader } from '../components/ui'
 const FILTERS = [
   { id: '', label: 'Все' },
   { id: 'helps_me', label: '♥ Помогают мне' },
-  { id: 'attention', label: 'Требуют внимания' },
   { id: 'low', label: 'Заканчиваются' },
   { id: 'expired', label: 'Просроченные' },
 ]

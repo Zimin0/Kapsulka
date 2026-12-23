@@ -77,7 +77,8 @@ test('главная и фильтры показывают просрочку �
   await page.getByRole('button', { name: 'Просроченные' }).click()
   await expect(page.locator('.med-card')).toHaveCount(1)
   await expect(page.locator('.med-card')).toContainText('Смекта')
-  await page.getByRole('button', { name: 'Требуют внимания' }).click()
+  await expect(page.getByRole('button', { name: 'Требуют внимания' })).toHaveCount(0)
+  await page.goto('/medicines?filter=attention')
   await expect(page.locator('.med-card')).toHaveCount(3)
 
   await page.getByRole('button', { name: 'Все', exact: true }).click()
@@ -87,7 +88,7 @@ test('главная и фильтры показывают просрочку �
   await expect(page).toHaveURL(/q=%D0%B8%D0%B1%D1%83|q=ибу/)
 })
 
-test('Панель выбора и кнопки приёма на телефоне', async ({ page, request }) => {
+test('Панель выбора и адаптивные кнопки приёма', async ({ page, request }) => {
   const acc = await registerApi(request)
   const med = await addMedicineApi(request, acc, { name: 'Тест', unit: 'таб', packages: [{ quantity: 5 }] })
   await loginAs(page, acc, '/medicines')
@@ -102,13 +103,27 @@ test('Панель выбора и кнопки приёма на телефон
   }
   await page.goto('/medicines/' + med.id)
   await expect(page.locator('.take')).toBeVisible()
-  for (const width of widths) {
+  for (const width of [...widths, 899, 900, 980, 1024, 1100, 1440]) {
     await page.setViewportSize({ width, height: 800 })
-    const [dose, comment, take] = await page.locator('.take > *').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()))
-    expect(comment.left).toBeGreaterThanOrEqual(dose.right)
-    expect(comment.top).toBeLessThan(dose.bottom)
-    expect(take.top).toBeGreaterThanOrEqual(comment.bottom)
-    expect(take.width).toBeGreaterThanOrEqual(comment.right - dose.left - 1)
+    const [stock, dose, take, comment] = await page.locator('.take-row > *').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()))
+    expect(dose.left).toBeGreaterThanOrEqual(stock.right)
+    expect(dose.top).toBeLessThan(stock.bottom)
+    expect(take.top).toBeGreaterThanOrEqual(dose.bottom)
+    expect(comment.left).toBeGreaterThanOrEqual(take.right)
+    expect(comment.top).toBe(take.top)
+    expect(comment.bottom).toBe(take.bottom)
+    expect(comment.right).toBeLessThanOrEqual(width)
+    const label = page.locator('.take-comment span')
+    if (width >= 900) {
+      await expect(label).toBeVisible()
+      const share = comment.width / (comment.right - take.left)
+      expect(share).toBeGreaterThanOrEqual(0.30)
+      expect(share).toBeLessThanOrEqual(0.401)
+      expect(await page.locator('.take-comment').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    } else {
+      await expect(label).toBeHidden()
+      expect(comment.width).toBe(48)
+    }
   }
 })
 
@@ -117,6 +132,7 @@ test('Личная заметка и правка остатка без допо
   const med = await addMedicineApi(request, acc, { name: 'Тест', unit: 'таб', packages: [{ quantity: 5 }] })
   const path = '/medicines/' + med.id
   await loginAs(page, acc, path)
+  await expect(page.getByText(/Добавьте комментарий через значок чата/)).toBeVisible()
   await page.getByRole('button', { name: 'Отметить: помогает мне' }).click()
   await expect(page.getByRole('button', { name: 'Помогает мне', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Моя заметка' }).click()
@@ -132,7 +148,7 @@ test('Личная заметка и правка остатка без допо
   await expect(page.getByRole('button', { name: /Исправить остаток/ })).toContainText('2')
   await page.goto(path)
   await expect(page.locator('.qty').first()).toHaveText('2таб')
-  await expect(page.getByText('Личный текст')).toHaveCount(0)
+  await expect(page.getByText('Ваш комментарий: Личный текст')).toBeVisible()
   await page.getByRole('button', { name: 'Моя заметка' }).click()
   await expect(page.getByRole('textbox', { name: 'Моя заметка' })).toHaveValue('Личный текст')
   await page.getByRole('button', { name: 'Отмена' }).click()
