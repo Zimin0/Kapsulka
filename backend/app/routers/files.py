@@ -88,12 +88,16 @@ def export_txt(
     in_stock: bool = Query(default=False, description="Только то, что есть в наличии"),
     fam: Family = Depends(get_family), db: Session = Depends(get_db),
 ):
-    """Список лекарств: только название и дозировка, по одному на строку."""
+    """Название и дозировка, в полном списке отмечаем отсутствие годных упаковок."""
     lines = []
     for med in load_medicines(db, fam.id):
-        if in_stock and stock_of(med).total <= 0:
-            continue
-        lines.append(f"{med.name} — {med.dosage}" if med.dosage else med.name)
+        stock = stock_of(med)
+        line = f"{med.name} — {med.dosage}" if med.dosage else med.name
+        if stock.total <= 0:
+            if in_stock:
+                continue
+            line += " (просрочен)" if stock.expired_quantity > 0 else " (закончился)"
+        lines.append(line)
     filename = f"Лекарства {fam.name} {date.today():%d.%m.%Y}.txt"
     return PlainTextResponse(
         "\n".join(lines) + ("\n" if lines else ""),
